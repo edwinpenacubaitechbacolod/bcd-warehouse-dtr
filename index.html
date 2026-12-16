@@ -286,9 +286,61 @@ function updateDayView(){const ds=dates();if(!ds.includes(selectedDay))selectedD
 function renderEditor(){const host=$('editor');host.replaceChildren();for(const date of dates()){const section=el('div',undefined,'day'),head=el('div',undefined,'dayhead'),actions=el('div',undefined,'actions');section.dataset.date=date;head.append(el('strong',format(date,{weekday:'short',month:'short',day:'numeric',year:'numeric'})));const rd=el('button','Mark all Rest Day'),clear=el('button','Clear day');rd.onclick=()=>{if(!writable())return;if(NAMES.some(n=>hasRecord(entries(date,n)))&&!confirm('Replace all attendance for this date with Rest Day?'))return;checkpoint();for(const n of NAMES){records[date]??={};records[date][n]={...blank(),timeIn:REST_LABEL,attendanceStatus:'rest'}}changed();renderEditor()};clear.onclick=()=>{if(!writable())return;if(!confirm('Clear entries for '+date+'?'))return;checkpoint();delete records[date];changed();renderEditor()};actions.append(rd,clear);head.append(actions);section.append(head);const scroll=el('div',undefined,'scroll'),table=el('table'),cols=el('colgroup');for(const w of [17,14,14,14,14,27]){const c=el('col');c.style.width=w+'%';cols.append(c)}table.append(cols);const thead=el('thead'),tr=el('tr');for(const h of ['NAME',...HEADERS])tr.append(el('th',h));thead.append(tr);table.append(thead);const body=el('tbody');for(const name of NAMES){const row=el('tr');row.dataset.person=name;const nameCell=el('td',name);const rowState=el('span',undefined,'row-validation');const statusBtn=el('button',attendanceLabel(entries(date,name)),'attendance-status');statusBtn.type='button';statusBtn.setAttribute('aria-label','Attendance status for '+name+', '+date);statusBtn.setAttribute('aria-haspopup','dialog');statusBtn.onclick=()=>openAttendance(date,name,statusBtn);nameCell.append(statusBtn,rowState);row.append(nameCell);for(const [i,f] of FIELDS.entries()){const cell=el('td'),inp=el('input');cell.dataset.label=HEADERS[i];inp.type='text';inp.maxLength=f==='remarks'?160:24;inp.autocomplete='off';inp.spellcheck=false;inp.value=f==='remarks'?entries(date,name)[f]:displayedValue(entries(date,name),f);inp.dataset.field=f;inp.setAttribute('aria-label',`${date} ${name} ${HEADERS[i]}`);inp.placeholder=f==='remarks'?'Remarks':'—';inp.addEventListener('input',()=>{if(!writable()){inp.value=entries(date,name)[f];return}checkpoint(date+'|'+name+'|'+f);put(date,name,f,inp.value);changed()});if(f==='remarks'){cell.append(inp)}else{const wrap=el('div',undefined,'time-field'),trigger=el('button',undefined,'time-trigger');trigger.type='button';trigger.title='Choose time';trigger.setAttribute('aria-label',`Choose ${HEADERS[i]} for ${name}, ${date}`);trigger.setAttribute('aria-haspopup','dialog');trigger.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>';trigger.onclick=()=>openTimeEditor(inp,date,name,f,trigger);inp.addEventListener('keydown',e=>{if(e.altKey&&e.key==='ArrowDown'){e.preventDefault();openTimeEditor(inp,date,name,f,trigger)}});inp.addEventListener('blur',()=>{if(inp.disabled||tabConflict)return;const value=normalizeEntry(inp.value,f);if(value!==inp.value){inp.value=value;inp.dispatchEvent(new Event('input',{bubbles:true}))}lastEditKey='';updateProgress()});wrap.append(inp,trigger);cell.append(wrap)}row.append(cell)}body.append(row)}table.append(body);scroll.append(table);section.append(scroll);host.append(section)}if(tabConflict||loadFailed||locked())host.querySelectorAll('input,button').forEach(e=>e.disabled=true);updateDayView();updateProgress()}
 function refresh(){ $('month').value=start.slice(0,7);$('cutoff').value=String(Number(start.slice(8)));$('paper').value=paper;$('cutoffTitle').textContent=periodTitle();$('range').textContent=`${days} days · ${days*NAMES.length} attendance rows`; $('cutoff').options[1].textContent=`16–${lastDay(start.slice(0,7))}`;$('prev').disabled=start==='1900-01-01';$('next').disabled=start==='9999-12-16';renderEditor();scheduleDraw()}
 let raf=0;function scheduleDraw(){if(raf)cancelAnimationFrame(raf);raf=requestAnimationFrame(()=>{raf=0;draw()})}
-let paperGeometry;function draw(){const p=papers[paper],c=$('sheet');if(c.width!==p.w)c.width=p.w;if(c.height!==p.h)c.height=p.h;const ctx=c.getContext('2d');ctx.setTransform(1,0,0,1,0,0);ctx.fillStyle='#fff';ctx.fillRect(0,0,p.w,p.h);const scale=p.w/1000;ctx.scale(scale,scale);const H=p.h/scale,W=1000,x=40,right=960,top=36,bottom=H-36,tw=right-x;const widths=[.135,.18,.13,.125,.125,.125,.18];let xs=[x];for(const w of widths)xs.push(xs.at(-1)+w*tw);xs[xs.length-1]=right;const titleH=48,headH=24,spacer=0;const rowH=(bottom-top-titleH-headH-(days-1)*spacer)/(days*NAMES.length);const tableBottom=top+titleH+headH+days*NAMES.length*rowH+(days-1)*spacer;ctx.lineWidth=.55;ctx.strokeStyle='#737373';const line=(a,b,d,e)=>{ctx.beginPath();ctx.moveTo(a,b);ctx.lineTo(d,e);ctx.stroke()};const font=(size,bold=false)=>`${bold?'700':'400'} ${size}px Arial, sans-serif`;
-function textFit(value,lo,hi,y,size,bold=false,align='center',color='#202020',height=0){if(!value)return;ctx.save();ctx.beginPath();ctx.rect(lo+2,y-height/2,hi-lo-4,height||40);ctx.clip();ctx.fillStyle=color;ctx.textAlign=align;ctx.textBaseline='middle';let fs=size;ctx.font=font(fs,bold);const max=hi-lo-10;let lines=[String(value)];if(height&&ctx.measureText(value).width>max&&align==='left'){const words=String(value).split(/\s+/);lines=[];let s='';for(const word of words){if(s&&ctx.measureText(s+' '+word).width>max){lines.push(s);s=word}else s=s?s+' '+word:word}if(s)lines.push(s)}if(lines.length>3||lines.some(l=>ctx.measureText(l).width>max)||lines.length*fs*1.08>height-2){lines=[String(value)];while(fs>5&&(ctx.measureText(value).width>max||fs>height-3)){fs-=.5;ctx.font=font(fs,bold)}}const tx=align==='left'?lo+5:(lo+hi)/2;lines.forEach((l,i)=>ctx.fillText(l,tx,y+(i-(lines.length-1)/2)*fs*1.08,max));ctx.restore()}
-ctx.lineWidth=1;ctx.strokeRect(x,top,tw,tableBottom-top);ctx.lineWidth=.55;line(x,top+titleH,right,top+titleH);line(x,top+titleH+headH,right,top+titleH+headH);for(let i=1;i<xs.length-1;i++)line(xs[i],top+titleH,xs[i],tableBottom);const cutoffLabel=periodTitle();textFit('BACOLOD WAREHOUSE ATTENDANCE LOGBOOK',x,right,top+15,21,true,'center','#202020',30);textFit(cutoffLabel,x,right,top+34,16,true,'center','#333',22);['DATE','NAME',...HEADERS].forEach((h,i)=>textFit(h,xs[i],xs[i+1],top+titleH+headH/2,14,true,'center','#374151',headH));let y=top+titleH+headH;for(const [di,date] of dates().entries()){for(const [ni,name] of NAMES.entries()){const cy=y+rowH/2;const values=entries(date,name);if(ni===0)textFit(format(date,{month:'short',day:'numeric'}),xs[0],xs[1],y+NAMES.length*rowH/2,14,true,'center','#222',NAMES.length*rowH);textFit(name,xs[1],xs[2],cy,14,true,'left','#222',rowH);const exception=isExceptionKind(attendanceKind(values));FIELDS.forEach((f,i)=>textFit(exportDisplayValue(values,f),xs[i+2],xs[i+3],cy,f==='remarks'?12.5:14,false,f==='remarks'?'left':'center',exception?'#b4232c':'#202020',rowH));y+=rowH;const endDay=ni===NAMES.length-1;ctx.lineWidth=endDay?1.05:.55;line(endDay?x:xs[1],y,right,y);ctx.lineWidth=.55}if(di<days-1)y+=spacer;}paperGeometry={H,top:top+titleH+headH,rowH};$('paperInfo').textContent=`${p.label} · ${p.w} × ${p.h} px`; $('printSize').textContent=`@page{size:${p.css} portrait;margin:0}@media print{#printPage{width:${p.width};height:${p.height}}#printPage img{width:${p.width};height:${p.height}}}`;return c}
+let paperGeometry;
+function draw(){
+ const p=papers[paper],c=$('sheet');if(c.width!==p.w)c.width=p.w;if(c.height!==p.h)c.height=p.h;
+ const ctx=c.getContext('2d');ctx.setTransform(1,0,0,1,0,0);ctx.fillStyle='#fff';ctx.fillRect(0,0,p.w,p.h);
+ const scale=p.w/1000;ctx.scale(scale,scale);
+ const H=p.h/scale,x=39.5,right=960.5,tw=right-x,bottom=H-40.3;
+ const titleY=43.5,subtitleY=68.5,accentY=86.7,tableTop=94.75,headH=26.2,bodyTop=tableTop+headH;
+ const rowH=(bottom-bodyTop)/(days*NAMES.length);
+ const widths=[242,348,280,280,280,280,574],sum=widths.reduce((a,b)=>a+b,0);
+ let xs=[x];for(const w of widths)xs.push(xs.at(-1)+w/sum*tw);xs[xs.length-1]=right;
+ const color={navy:'#243C56',ink:'#202B35',muted:'#637080',line:'#C0C7CE',strong:'#798897',pale:'#EFF3F7',error:'#B4232C',saturday:'#2F658A',sunday:'#B14444'};
+ const line=(a,b,d,e,stroke,width)=>{ctx.strokeStyle=stroke;ctx.lineWidth=width;ctx.beginPath();ctx.moveTo(a,b);ctx.lineTo(d,e);ctx.stroke()};
+ const font=(size,bold=false)=>`${bold?'700':'400'} ${size}px Roboto, Arial, sans-serif`;
+ function textFit(value,lo,hi,y,size,bold=false,align='center',fill=color.ink,height=40){
+  if(value===null||value===undefined||value==='')return;
+  const str=String(value),max=hi-lo-12;ctx.save();
+  ctx.beginPath();ctx.rect(lo+2,y-height/2,hi-lo-4,height);ctx.clip();
+  ctx.fillStyle=fill;ctx.textAlign=align;ctx.textBaseline='middle';
+  let fs=Math.min(size,height-3);ctx.font=font(fs,bold);
+  // Keep printed remarks intact; shrink long text only as necessary.
+  while(fs>5&&(ctx.measureText(str).width>max||fs>height-3)){fs=Math.max(5,fs-.25);ctx.font=font(fs,bold)}
+  ctx.fillText(str,align==='left'?lo+7:(lo+hi)/2,y,max);ctx.restore();
+ }
+ // Corporate title is outside the table so grid lines do not crowd the heading.
+ const month=format(start,{month:'long'}),first=Number(start.slice(8)),last=Number(shift(start,days-1).slice(8));
+ textFit('BACOLOD WAREHOUSE ATTENDANCE LOGBOOK',x,right,titleY,21,true,'center',color.navy,34);
+ textFit(`${month} ${first}–${last}, ${start.slice(0,4)}  ·  ${first===1?'First':'Second'} Cutoff`,x,right,subtitleY,15.7,false,'center',color.muted,24);
+ line(x,accentY,right,accentY,color.navy,2);
+ // One shared canvas for sticky preview, enlarged preview, PNG, copy and print/PDF.
+ ctx.fillStyle=color.pale;ctx.fillRect(x,tableTop,tw,headH);
+ for(let i=1;i<xs.length-1;i++)line(xs[i],tableTop,xs[i],bottom,color.line,.7);
+ ['DATE','NAME',...HEADERS].forEach((h,i)=>textFit(h,xs[i],xs[i+1],tableTop+headH/2,14.5,true,'center',color.navy,headH));
+ const ds=dates(),perDay=NAMES.length;
+ for(let ri=0;ri<=days*perDay;ri++){
+  const y=bodyTop+ri*rowH,dayBoundary=ri%perDay===0;
+  line(dayBoundary?x:xs[1],y,right,y,dayBoundary?color.strong:color.line,dayBoundary?1.2:.6);
+ }
+ ctx.strokeStyle=color.strong;ctx.lineWidth=1.15;ctx.strokeRect(x,tableTop,tw,bottom-tableTop);
+ for(const [di,date] of ds.entries()){
+  const middle=bodyTop+(di*perDay+perDay/2)*rowH;
+  const weekday=format(date,{weekday:'long'}),dayInk=weekday==='Sunday'?color.sunday:weekday==='Saturday'?color.saturday:color.muted;
+  textFit(format(date,{month:'short',day:'numeric'}),xs[0],xs[1],middle-8.5,15.7,true,'center',color.ink,22);
+  textFit(weekday,xs[0],xs[1],middle+9.3,12.1,false,'center',dayInk,18);
+  for(const [ni,name] of NAMES.entries()){
+   const cy=bodyTop+(di*perDay+ni+.5)*rowH,values=entries(date,name);
+   textFit(name,xs[1],xs[2],cy,14.1,true,'left',color.ink,rowH);
+   const exception=isExceptionKind(attendanceKind(values));
+   FIELDS.forEach((f,i)=>textFit(exportDisplayValue(values,f),xs[i+2],xs[i+3],cy,f==='remarks'?13.7:14.5,false,f==='remarks'?'left':'center',exception?color.error:color.ink,rowH));
+  }
+ }
+ paperGeometry={H,top:bodyTop,rowH};
+ $('paperInfo').textContent=`${p.label} · ${p.w} × ${p.h} px`;
+ $('printSize').textContent=`@page{size:${p.css} portrait;margin:0}@media print{#printPage{width:${p.width};height:${p.height}}#printPage img{width:${p.width};height:${p.height}}}`;
+ return c;
+}
 function periodTitle(){return `${format(start,{month:'long'})} ${Number(start.slice(8))}-${Number(shift(start,days-1).slice(8))} Cut Off · ${start.slice(0,4)}`}
 function filename(ext){return `Bacolod-Warehouse-DTR_${start}_${shift(start,days-1)}_${papers[paper].label}.${ext}`}
 function download(blob,name){const u=URL.createObjectURL(blob),a=el('a');a.href=u;a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),30000)}
